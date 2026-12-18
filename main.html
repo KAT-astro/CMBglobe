@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Globe</title>
+    <title>CMB Globe</title>
 
     <style>
         * {
@@ -185,7 +185,7 @@
     </canvas>
 
     <header>
-        <h1>Globe</h1>
+        <h1>CMB Globe</h1>
         <p id="map-title">353 GHz · Q</p>
         <p class="hint">ドラッグで回転 · ホイール／ピンチでズーム</p>
     </header>
@@ -326,7 +326,7 @@
 
                     vec3 ray = normalize(vec3(
                         screenPosition.x * aspect * 0.42,
-                        screenPosition.y * 0.42,
+                        (screenPosition.y - 0.16) * 0.42,
                         -1.0
                     ));
 
