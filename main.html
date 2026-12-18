@@ -97,7 +97,7 @@
 
         button:hover,
         select:hover {
-            background: #304d6e;
+            background-color: #304d6e;
         }
 
         button:focus-visible,
@@ -227,8 +227,36 @@
             #component { grid-column: span 1; }
             #polarization-toggle, #spin { grid-column: span 3; }
             .controls.is-cmb #mode { grid-column: span 6; }
+            .controls:not(.is-cmb) #spin { grid-column: span 6; }
             .credit { position: static; width: auto; font-size: 9px; line-height: 1.3; }
             #status { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); left: 20px; max-width: calc(100% - 110px); font-size: 11px; }
+        }
+        /* Equal control heights, including native selects on mobile Safari. */
+        .controls :is(button, select) {
+            box-sizing: border-box;
+            height: 44px;
+            min-height: 44px;
+            max-height: 44px;
+            margin: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            line-height: 20px;
+            -webkit-appearance: none;
+            appearance: none;
+            white-space: nowrap;
+        }
+        .controls button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .controls select {
+            padding-right: 24px;
+            background-image: linear-gradient(45deg, transparent 50%, #ecf3ff 50%),
+                              linear-gradient(135deg, #ecf3ff 50%, transparent 50%);
+            background-position: right 12px center, right 7px center;
+            background-size: 5px 5px;
+            background-repeat: no-repeat;
         }
     </style>
 </head>
@@ -301,7 +329,7 @@
             <option value="P">P</option>
         </select>
 
-        <button id="polarization-toggle" type="button" aria-pressed="false">偏光線：OFF</button>
+        <button id="polarization-toggle" type="button" aria-pressed="false" hidden>偏光線：OFF</button>
         <button id="spin" type="button" aria-pressed="false">
             自動回転：OFF
         </button>
@@ -341,8 +369,11 @@
                 $("polarization-note").textContent = message;
                 $("polarization-note").hidden = !message;
             });
+            let polarizationRequested = false;
             polarizationButton.addEventListener("click", () => {
-                const enabled = !polarization.enabled;
+                if (mode.value !== "cmb") return;
+                const enabled = !polarizationRequested;
+                polarizationRequested = enabled;
                 polarization.setEnabled(enabled);
                 polarizationButton.textContent = "偏光線：" + (enabled ? "ON" : "OFF");
                 polarizationButton.setAttribute("aria-pressed", String(enabled));
@@ -656,7 +687,10 @@
                 const thisRequest = ++requestId;
                 const isCMB = mode.value === "cmb";
                 document.querySelector(".controls").classList.toggle("is-cmb", isCMB);
-                polarization.setMap(isCMB ? "cmb" : frequency.value);
+                polarizationButton.hidden = !isCMB;
+                if (!isCMB) polarization.setEnabled(false);
+                polarization.setMap(isCMB ? "cmb" : null);
+                if (isCMB) polarization.setEnabled(polarizationRequested);
 
                 $("polarization-legend").hidden = isCMB;
                 $("cmb-legend").hidden = !isCMB;
@@ -665,7 +699,7 @@
                 component.hidden = isCMB;
 
                 const title = isCMB
-                    ? "CMB温度 · SMICA"
+                    ? "CMB温度"
                     : Number(frequency.value)
                         + " GHz · "
                         + component.value;
