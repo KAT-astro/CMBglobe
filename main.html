@@ -175,22 +175,81 @@
             .legend-scale { height: 120px; }
             .legend-note { font-size: 10px; }
         }
+        #polarization-lines {
+            position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none;
+        }
+        #polarization-note { font-size: 13px; max-width: min(70vw, 540px); }
+
+        header, #status, .legend, .controls, .credit { z-index: 2; }
+        #polarization-lines { z-index: 1; }
+        .map-stage { display: contents; }
+        @media (max-width: 600px) {
+            body {
+                height: 100vh; height: 100dvh;
+                display: grid;
+                grid-template-rows: auto minmax(0, 1fr) auto auto;
+                gap: 10px;
+                padding: max(12px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+            }
+            header { position: static; min-width: 0; }
+            h1 { font-size: clamp(28px, 8vw, 34px); margin: 0 0 4px; line-height: 1.15; }
+            #map-title { font-size: 18px; margin: 4px 0; }
+            header .hint { font-size: 12px; line-height: 1.4; margin: 0; max-width: none; }
+            #polarization-note { font-size: 11px; line-height: 1.35; max-width: none; margin: 4px 0 0; }
+            .map-stage {
+                display: grid; grid-template-columns: minmax(0, 1fr) 72px;
+                column-gap: 8px; position: relative; min-height: 0;
+            }
+            #globe, #polarization-lines {
+                position: absolute; inset: 0 auto 0 0;
+                width: calc(100% - 80px); height: 100%;
+            }
+            .legend {
+                position: relative; inset: auto; transform: none;
+                grid-column: 2; align-self: center;
+                width: 72px; height: 100%; max-height: 420px;
+                padding: 6px 0; border-radius: 0; background: transparent;
+            }
+            #polarization-legend, #cmb-legend { display: flex; flex-direction: column; height: 100%; }
+            .legend-title { font-size: 11px; margin: 0 0 14px; white-space: nowrap; }
+            .legend-scale { flex: 1; height: auto; min-height: 40px; margin: 0 0 14px; }
+            .legend-scale img { width: 16px; }
+            .legend-tick { left: 21px; font-size: 11px; }
+            .legend-note { font-size: 9px; line-height: 1.4; }
+            .controls {
+                position: static; transform: none; width: 100%; max-width: none;
+                display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+                gap: 7px; padding: 9px; border-radius: 14px;
+            }
+            .controls button, .controls select { min-width: 0; min-height: 42px; padding: 6px; font-size: 12px; }
+            #mode { grid-column: span 3; }
+            #frequency { grid-column: span 2; }
+            #component { grid-column: span 1; }
+            #polarization-toggle, #spin { grid-column: span 3; }
+            .controls.is-cmb #mode { grid-column: span 6; }
+            .credit { position: static; width: auto; font-size: 9px; line-height: 1.3; }
+            #status { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); left: 20px; max-width: calc(100% - 110px); font-size: 11px; }
+        }
     </style>
 </head>
 
 <body>
+    <header>
+        <h1>CMB Globe</h1>
+        <p id="map-title">353 GHz · Q</p>
+        <p class="hint">ドラッグで回転 · ピンチ／ホイールでズーム</p>
+        <p id="polarization-note" hidden></p>
+    </header>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <main class="map-stage" aria-label="全天図とカラーバー">
     <canvas
         id="globe"
         aria-label="ドラッグで回転、ホイールまたはピンチで拡大する全天図">
     </canvas>
 
-    <header>
-        <h1>CMB Globe</h1>
-        <p id="map-title">353 GHz · Q</p>
-        <p class="hint">ドラッグで回転 · ホイール／ピンチでズーム</p>
-    </header>
-
-    <div id="status" role="status" aria-live="polite"></div>
+    <canvas id="polarization-lines" aria-hidden="true" hidden></canvas>
 
     <aside class="legend" aria-label="マップのカラースケール">
         <div id="polarization-legend">
@@ -218,6 +277,7 @@
             <p class="legend-note">Planck 2018<br>SMICA・補間あり<br>線形スケール<br>範囲外は端の色</p>
         </div>
     </aside>
+    </main>
 
     <nav class="controls" aria-label="マップの表示設定">
         <select id="mode" aria-label="マップの種類">
@@ -241,6 +301,7 @@
             <option value="P">P</option>
         </select>
 
+        <button id="polarization-toggle" type="button" aria-pressed="false">偏光線：OFF</button>
         <button id="spin" type="button" aria-pressed="false">
             自動回転：OFF
         </button>
@@ -251,6 +312,7 @@
         ESA / Planck Collaboration · 2018
     </div>
 
+    <script src="./polarization_overlay.js?v=2-mobile"></script>
     <script>
         (() => {
             "use strict";
@@ -274,12 +336,25 @@
             const frequency = $("frequency");
             const component = $("component");
             const spinButton = $("spin");
+            const polarizationButton = $("polarization-toggle");
+            const polarization = new PolarizationOverlay($("polarization-lines"), message => {
+                $("polarization-note").textContent = message;
+                $("polarization-note").hidden = !message;
+            });
+            polarizationButton.addEventListener("click", () => {
+                const enabled = !polarization.enabled;
+                polarization.setEnabled(enabled);
+                polarizationButton.textContent = "偏光線：" + (enabled ? "ON" : "OFF");
+                polarizationButton.setAttribute("aria-pressed", String(enabled));
+                polarizationButton.classList.toggle("active", enabled);
+            });
 
             const gl = canvas.getContext("webgl", {
                 alpha: false,
                 antialias: true
             });
 
+            const compactLayout = window.matchMedia("(max-width: 600px)");
             const DEFAULT_DISTANCE = 3.3;
             const MIN_DISTANCE = 1.015;
             const MAX_DISTANCE = 8;
@@ -327,6 +402,7 @@
                 uniform float cameraDistance;
                 uniform float longitude;
                 uniform float latitude;
+                uniform float verticalOffset;
                 uniform bool ready;
                 uniform bool equirectangular;
 
@@ -337,7 +413,7 @@
 
                     vec3 ray = normalize(vec3(
                         screenPosition.x * aspect * 0.42,
-                        (screenPosition.y - 0.16) * 0.42,
+                        (screenPosition.y - verticalOffset) * 0.42,
                         -1.0
                     ));
 
@@ -504,6 +580,7 @@
                     "cameraDistance",
                     "longitude",
                     "latitude",
+                    "verticalOffset",
                     "ready",
                     "equirectangular"
                 ].forEach(name => {
@@ -578,6 +655,8 @@
             function loadSelectedMap() {
                 const thisRequest = ++requestId;
                 const isCMB = mode.value === "cmb";
+                document.querySelector(".controls").classList.toggle("is-cmb", isCMB);
+                polarization.setMap(isCMB ? "cmb" : frequency.value);
 
                 $("polarization-legend").hidden = isCMB;
                 $("cmb-legend").hidden = !isCMB;
@@ -730,10 +809,18 @@
 
                 gl.viewport(0, 0, width, height);
 
+                // On phones, fit the initial sphere inside its own map column.
+                const mobile = compactLayout.matches;
+                const fitDistance = Math.sqrt(1 + Math.pow(height / (0.42 * 0.92 * Math.min(width, height)), 2));
+                const renderDistance = mobile
+                    ? 1 + (distance - 1) * (fitDistance - 1) / (DEFAULT_DISTANCE - 1)
+                    : distance;
+                const verticalOffset = mobile ? 0 : 0.16;
+                gl.uniform1f(uniforms.verticalOffset, verticalOffset);
                 gl.uniform1f(uniforms.aspect, width / height);
                 gl.uniform1f(
                     uniforms.cameraDistance,
-                    distance
+                    renderDistance
                 );
 
                 gl.uniform1f(uniforms.longitude, longitude);
@@ -744,6 +831,7 @@
                 );
 
                 gl.drawArrays(gl.TRIANGLES, 0, 6);
+                polarization.draw(longitude, latitude, renderDistance, width, height, pixelRatio, !!currentTexture, verticalOffset);
 
                 requestAnimationFrame(animate);
             }
