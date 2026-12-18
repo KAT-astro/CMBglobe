@@ -1,0 +1,4 @@
+
+# Original Planck FITS data stays on this computer.
+*.fits
+*.fits.gz

@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CMB globe</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #07101c;
+            color: #ecf3ff;
+            font: 14px system-ui, sans-serif;
+        }
+
+        #globe {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: grab;
+        }
+
+        #globe.dragging {
+            cursor: grabbing;
+        }
+
+        header {
+            position: fixed;
+            top: 20px;
+            left: 24px;
+            pointer-events: none;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            color: #ff9800;
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }
+
+        header p {
+            margin: 5px 0;
+            color: #a8bad0;
+            font-size: 12px;
+        }
+
+        #map-title {
+            color: #ecf3ff;
+            font-size: 14px;
+        }
+
+        #status {
+            position: fixed;
+            top: 135px;
+            left: 24px;
+            max-width: calc(100% - 48px);
+            color: #fbd99b;
+            pointer-events: none;
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 42px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            width: max-content;
+            max-width: calc(100% - 24px);
+            padding: 12px;
+            background: rgba(20, 34, 53, 0.94);
+            border: 1px solid #31445f;
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+        }
+
+        .game-list-link,
+        button,
+        select {
+            padding: 9px 12px;
+            border: 1px solid #466080;
+            border-radius: 8px;
+            background: #243b56;
+            color: #fff;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .game-list-link:hover,
+        button:hover,
+        select:hover {
+            background: #304d6e;
+        }
+
+        .game-list-link:focus-visible,
+        button:focus-visible,
+        select:focus-visible {
+            outline: 2px solid #ff9800;
+            outline-offset: 3px;
+        }
+
+        .game-list-link { text-decoration: none; }
+
+        button.active {
+            border-color: #ff9800;
+            color: #ffb347;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .credit {
+            position: fixed;
+            bottom: 12px;
+            width: 100%;
+            color: #8194aa;
+            font-size: 10px;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        @media (max-width: 600px) {
+            header {
+                top: 16px;
+                left: 16px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+
+            header .hint {
+                max-width: 280px;
+                line-height: 1.6;
+            }
+
+            button,
+            select {
+                padding: 8px 10px;
+                font-size: 12px;
+            }
+
+            #status {
+                left: 16px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <canvas
+        id="globe"
+        aria-label="ドラッグで回転、ホイールまたはピンチで拡大するCMB全天図">
+    </canvas>
+
+    <header>
+        <h1>CMB globe</h1>
+        <p id="map-title">353 GHz · Q</p>
+        <p class="hint">ドラッグで回転 · ホイール／ピンチでズーム</p>
+    </header>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <nav class="controls" aria-label="マップの表示設定">
+        <a class="game-list-link" href="../hp/game.html">ゲーム一覧</a>
+        <select id="mode" aria-label="マップの種類">
+            <option value="frequency">周波数別偏光</option>
+            <option value="cmb">CMBマップ</option>
+        </select>
+
+        <select id="frequency" aria-label="周波数">
+            <option value="030">30 GHz</option>
+            <option value="044">44 GHz</option>
+            <option value="070">70 GHz</option>
+            <option value="100">100 GHz</option>
+            <option value="143">143 GHz</option>
+            <option value="217">217 GHz</option>
+            <option value="353" selected>353 GHz</option>
+        </select>
+
+        <select id="component" aria-label="偏光成分">
+            <option value="Q">Q</option>
+            <option value="U">U</option>
+            <option value="P">P</option>
+        </select>
+
+        <button id="spin" type="button" aria-pressed="false">
+            自動回転：OFF
+        </button>
+
+        <button id="reset" type="button">
+            リセット
+        </button>
+    </nav>
+
+    <div class="credit">
+        ESA / Planck Collaboration · 2018
+    </div>
+
+    <script>
+        (() => {
+            "use strict";
+
+            // Frequency maps: 2:1 equirectangular PNGs generated from FITS.
+            // Galactic longitude increases to the left; north is up.
+            // Legacy CMB image retains its existing Mollweide projection.
+            const IMAGE_BASE = "./textures/";
+            const CMB_IMAGE = "./freq_data/CMB_MAP.png";
+            function frequencyImage(frequency, component) {
+                const prefix = Number(frequency) < 100
+                    ? `LFI_SkyMap_${frequency}-BPassCorrected-field-IQU_1024_R3.00_full`
+                    : `HFI_SkyMap_${frequency}${frequency === "353" ? "-psb" : ""}-field-IQU_2048_R3.00_full`;
+                return IMAGE_BASE + prefix + "_" + component + ".png";
+            }
+
+            const $ = id => document.getElementById(id);
+
+            const canvas = $("globe");
+            const mode = $("mode");
+            const frequency = $("frequency");
+            const component = $("component");
+            const spinButton = $("spin");
+
+            const gl = canvas.getContext("webgl", {
+                alpha: false,
+                antialias: true
+            });
+
+            const DEFAULT_DISTANCE = 3.3;
+            const MIN_DISTANCE = 1.015;
+            const MAX_DISTANCE = 8;
+
+            let longitude = 0;
+            let latitude = 0;
+            let distance = DEFAULT_DISTANCE;
+            let autoRotate = false;
+
+            let program = null;
+            let currentTexture = null;
+            let placeholderTexture = null;
+            let requestId = 0;
+            let pinchDistance = 0;
+            let previousTime = performance.now();
+
+            const pointers = new Map();
+            const uniforms = {};
+
+            function showStatus(message) {
+                $("status").textContent = message;
+            }
+
+            function clamp(value, min, max) {
+                return Math.max(min, Math.min(max, value));
+            }
+
+            const vertexSource = `
+                attribute vec2 position;
+                varying vec2 screenPosition;
+
+                void main() {
+                    screenPosition = position;
+                    gl_Position = vec4(position, 0.0, 1.0);
+                }
+            `;
+
+            const fragmentSource = `
+                precision highp float;
+
+                varying vec2 screenPosition;
+
+                uniform sampler2D sky;
+                uniform float aspect;
+                uniform float cameraDistance;
+                uniform float longitude;
+                uniform float latitude;
+                uniform bool ready;
+                uniform bool equirectangular;
+
+                const float PI = 3.141592653589793;
+
+                void main() {
+                    vec3 background = vec3(0.027, 0.055, 0.095);
+
+                    vec3 ray = normalize(vec3(
+                        screenPosition.x * aspect * 0.42,
+                        screenPosition.y * 0.42,
+                        -1.0
+                    ));
+
+                    vec3 origin = vec3(0.0, 0.0, cameraDistance);
+
+                    float b = dot(origin, ray);
+                    float discriminant =
+                        b * b - dot(origin, origin) + 1.0;
+
+                    if (discriminant < 0.0 || !ready) {
+                        gl_FragColor = vec4(background, 1.0);
+                        return;
+                    }
+
+                    vec3 normal = normalize(
+                        origin + (-b - sqrt(discriminant)) * ray
+                    );
+
+                    float ca = cos(latitude);
+                    float sa = sin(latitude);
+
+                    normal = vec3(
+                        normal.x,
+                        ca * normal.y + sa * normal.z,
+                        -sa * normal.y + ca * normal.z
+                    );
+
+                    float lon =
+                        atan(normal.x, normal.z) + longitude;
+
+                    lon = mod(lon + PI, 2.0 * PI) - PI;
+
+                    float lat = asin(
+                        clamp(normal.y, -1.0, 1.0)
+                    );
+
+                    vec2 mapPosition;
+                    if (equirectangular) {
+                        mapPosition = vec2(fract(0.5 - lon / (2.0 * PI)), 0.5 + lat / PI);
+                    } else {
+                    // モルワイデ投影の補助角を求める。
+                    // モルワイデ投影の補助角を、極付近でも安定する二分法で求める。
+                    float lower = -PI / 2.0;
+                    float upper =  PI / 2.0;
+                    float target = PI * sin(lat);
+
+                    for (int i = 0; i < 24; i++) {
+                        float middle = (lower + upper) * 0.5;
+                        float value = 2.0 * middle + sin(2.0 * middle);
+
+                        if (value < target) {
+                            lower = middle;
+                        } else {
+                            upper = middle;
+                        }
+                    }
+
+                    float theta = (lower + upper) * 0.5;
+
+                    // 画像全体を縮めず、本来の投影位置を参照する。
+                    mapPosition = vec2(
+                        0.5 - lon * cos(theta) / (2.0 * PI),
+                        0.5 + 0.5 * sin(theta)
+                    );
+
+                    }
+                    vec4 sampleColor = texture2D(sky, mapPosition);
+                    gl_FragColor = vec4(
+                        mix(background, sampleColor.rgb, sampleColor.a),
+                        1.0
+                    );
+                }
+            `;
+
+            function compileShader(type, source) {
+                const shader = gl.createShader(type);
+
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+
+                if (!gl.getShaderParameter(
+                    shader,
+                    gl.COMPILE_STATUS
+                )) {
+                    const message = gl.getShaderInfoLog(shader);
+                    gl.deleteShader(shader);
+                    throw new Error(message);
+                }
+
+                return shader;
+            }
+
+            function initializeRenderer() {
+                if (!gl) {
+                    throw new Error(
+                        "WebGLを利用できません。別のブラウザでお試しください。"
+                    );
+                }
+
+                const vertexShader = compileShader(
+                    gl.VERTEX_SHADER,
+                    vertexSource
+                );
+
+                const fragmentShader = compileShader(
+                    gl.FRAGMENT_SHADER,
+                    fragmentSource
+                );
+
+                program = gl.createProgram();
+
+                gl.attachShader(program, vertexShader);
+                gl.attachShader(program, fragmentShader);
+                gl.linkProgram(program);
+
+                if (!gl.getProgramParameter(
+                    program,
+                    gl.LINK_STATUS
+                )) {
+                    throw new Error(
+                        gl.getProgramInfoLog(program)
+                    );
+                }
+
+                gl.deleteShader(vertexShader);
+                gl.deleteShader(fragmentShader);
+
+                gl.useProgram(program);
+
+                const buffer = gl.createBuffer();
+
+                gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                gl.bufferData(
+                    gl.ARRAY_BUFFER,
+                    new Float32Array([
+                        -1, -1,
+                         1, -1,
+                        -1,  1,
+                        -1,  1,
+                         1, -1,
+                         1,  1
+                    ]),
+                    gl.STATIC_DRAW
+                );
+
+                const position = gl.getAttribLocation(
+                    program,
+                    "position"
+                );
+
+                gl.enableVertexAttribArray(position);
+                gl.vertexAttribPointer(
+                    position,
+                    2,
+                    gl.FLOAT,
+                    false,
+                    0,
+                    0
+                );
+
+                [
+                    "sky",
+                    "aspect",
+                    "cameraDistance",
+                    "longitude",
+                    "latitude",
+                    "ready",
+                    "equirectangular"
+                ].forEach(name => {
+                    uniforms[name] = gl.getUniformLocation(
+                        program,
+                        name
+                    );
+                });
+
+                gl.activeTexture(gl.TEXTURE0);
+                gl.uniform1i(uniforms.sky, 0);
+
+                placeholderTexture = gl.createTexture();
+                gl.bindTexture(
+                    gl.TEXTURE_2D,
+                    placeholderTexture
+                );
+
+                gl.texImage2D(
+                    gl.TEXTURE_2D,
+                    0,
+                    gl.RGBA,
+                    1,
+                    1,
+                    0,
+                    gl.RGBA,
+                    gl.UNSIGNED_BYTE,
+                    new Uint8Array([7, 14, 24, 255])
+                );
+
+                setTextureParameters();
+            }
+
+            function setTextureParameters() {
+                gl.texParameteri(
+                    gl.TEXTURE_2D,
+                    gl.TEXTURE_MIN_FILTER,
+                    gl.LINEAR
+                );
+
+                gl.texParameteri(
+                    gl.TEXTURE_2D,
+                    gl.TEXTURE_MAG_FILTER,
+                    gl.LINEAR
+                );
+
+                gl.texParameteri(
+                    gl.TEXTURE_2D,
+                    gl.TEXTURE_WRAP_S,
+                    gl.CLAMP_TO_EDGE
+                );
+
+                gl.texParameteri(
+                    gl.TEXTURE_2D,
+                    gl.TEXTURE_WRAP_T,
+                    gl.CLAMP_TO_EDGE
+                );
+            }
+
+            function releaseCurrentTexture() {
+                if (currentTexture) {
+                    gl.deleteTexture(currentTexture);
+                    currentTexture = null;
+                }
+
+                gl.bindTexture(
+                    gl.TEXTURE_2D,
+                    placeholderTexture
+                );
+            }
+
+            function loadSelectedMap() {
+                const thisRequest = ++requestId;
+                const isCMB = mode.value === "cmb";
+
+                frequency.hidden = isCMB;
+                component.hidden = isCMB;
+
+                const title = isCMB
+                    ? "CMBマップ"
+                    : Number(frequency.value)
+                        + " GHz · "
+                        + component.value;
+
+                const imageURL = isCMB
+                    ? CMB_IMAGE
+                    : frequencyImage(frequency.value, component.value);
+                gl.uniform1i(uniforms.equirectangular, isCMB ? 0 : 1);
+
+                $("map-title").textContent = title;
+
+                releaseCurrentTexture();
+                showStatus("マップを読み込み中…");
+
+                const image = new Image();
+
+                image.onload = () => {
+                    if (thisRequest !== requestId) return;
+
+                    let texture = null;
+
+                    try {
+                        const maxSize = gl.getParameter(
+                            gl.MAX_TEXTURE_SIZE
+                        );
+
+                        let source = image;
+
+                        if (
+                            image.width > maxSize
+                            || image.height > maxSize
+                        ) {
+                            const scale = Math.min(
+                                maxSize / image.width,
+                                maxSize / image.height
+                            );
+
+                            const resized =
+                                document.createElement("canvas");
+
+                            resized.width = Math.max(
+                                1,
+                                Math.floor(image.width * scale)
+                            );
+
+                            resized.height = Math.max(
+                                1,
+                                Math.floor(image.height * scale)
+                            );
+
+                            resized.getContext("2d").drawImage(
+                                image,
+                                0,
+                                0,
+                                resized.width,
+                                resized.height
+                            );
+
+                            source = resized;
+                        }
+
+                        texture = gl.createTexture();
+
+                        gl.bindTexture(gl.TEXTURE_2D, texture);
+                        gl.pixelStorei(
+                            gl.UNPACK_FLIP_Y_WEBGL,
+                            true
+                        );
+
+                        gl.texImage2D(
+                            gl.TEXTURE_2D,
+                            0,
+                            gl.RGBA,
+                            gl.RGBA,
+                            gl.UNSIGNED_BYTE,
+                            source
+                        );
+
+                        setTextureParameters();
+
+                        currentTexture = texture;
+                        showStatus("");
+                    } catch (error) {
+                        if (texture) gl.deleteTexture(texture);
+
+                        releaseCurrentTexture();
+
+                        showStatus(
+                            "マップを表示できませんでした。"
+                        );
+
+                        console.error(error);
+                    }
+                };
+
+                image.onerror = () => {
+                    if (thisRequest !== requestId) return;
+
+                    showStatus(
+                        "画像が見つかりません。この周波数のPNGを生成してください。"
+                    );
+                };
+
+                image.src = imageURL;
+            }
+
+            function animate(now) {
+                const deltaTime = Math.min(
+                    (now - previousTime) / 1000,
+                    0.05
+                );
+
+                previousTime = now;
+
+                if (autoRotate && pointers.size === 0) {
+                    longitude += deltaTime * 0.08;
+                }
+
+                const pixelRatio = Math.min(
+                    window.devicePixelRatio || 1,
+                    2
+                );
+
+                const width = Math.max(
+                    1,
+                    Math.round(window.innerWidth * pixelRatio)
+                );
+
+                const height = Math.max(
+                    1,
+                    Math.round(window.innerHeight * pixelRatio)
+                );
+
+                if (
+                    canvas.width !== width
+                    || canvas.height !== height
+                ) {
+                    canvas.width = width;
+                    canvas.height = height;
+                }
+
+                gl.viewport(0, 0, width, height);
+
+                gl.uniform1f(uniforms.aspect, width / height);
+                gl.uniform1f(
+                    uniforms.cameraDistance,
+                    distance
+                );
+
+                gl.uniform1f(uniforms.longitude, longitude);
+                gl.uniform1f(uniforms.latitude, latitude);
+                gl.uniform1i(
+                    uniforms.ready,
+                    currentTexture ? 1 : 0
+                );
+
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+                requestAnimationFrame(animate);
+            }
+
+            canvas.addEventListener("pointerdown", event => {
+                if (
+                    event.pointerType === "mouse"
+                    && event.button !== 0
+                ) return;
+
+                pointers.set(event.pointerId, [
+                    event.clientX,
+                    event.clientY
+                ]);
+
+                canvas.setPointerCapture(event.pointerId);
+                canvas.classList.add("dragging");
+                pinchDistance = 0;
+            });
+
+            canvas.addEventListener("pointermove", event => {
+                if (!pointers.has(event.pointerId)) return;
+
+                const previous = pointers.get(event.pointerId);
+
+                pointers.set(event.pointerId, [
+                    event.clientX,
+                    event.clientY
+                ]);
+
+                if (pointers.size === 1) {
+                    longitude -= (
+                        event.clientX - previous[0]
+                    ) * 0.006;
+
+                    latitude = clamp(
+                        latitude + (
+                            event.clientY - previous[1]
+                        ) * 0.006,
+                        -Math.PI / 2,
+                        Math.PI / 2
+                    );
+                } else {
+                    const points = [...pointers.values()];
+
+                    const nextPinchDistance = Math.hypot(
+                        points[0][0] - points[1][0],
+                        points[0][1] - points[1][1]
+                    );
+
+                    if (pinchDistance && nextPinchDistance) {
+                        distance = clamp(
+                            distance
+                                * pinchDistance
+                                / nextPinchDistance,
+                            MIN_DISTANCE,
+                            MAX_DISTANCE
+                        );
+                    }
+
+                    pinchDistance = nextPinchDistance;
+                }
+            });
+
+            function endPointer(event) {
+                pointers.delete(event.pointerId);
+                pinchDistance = 0;
+
+                if (pointers.size === 0) {
+                    canvas.classList.remove("dragging");
+                }
+            }
+
+            canvas.addEventListener("pointerup", endPointer);
+            canvas.addEventListener("pointercancel", endPointer);
+            canvas.addEventListener(
+                "lostpointercapture",
+                endPointer
+            );
+
+            canvas.addEventListener("wheel", event => {
+                event.preventDefault();
+
+                const delta = event.deltaMode === 1
+                    ? event.deltaY * 16
+                    : event.deltaMode === 2
+                        ? event.deltaY * window.innerHeight
+                        : event.deltaY;
+
+                distance = clamp(
+                    distance * Math.exp(delta * 0.001),
+                    MIN_DISTANCE,
+                    MAX_DISTANCE
+                );
+            }, { passive: false });
+
+            $("reset").addEventListener("click", () => {
+                longitude = 0;
+                latitude = 0;
+                distance = DEFAULT_DISTANCE;
+            });
+
+            spinButton.addEventListener("click", () => {
+                autoRotate = !autoRotate;
+
+                spinButton.textContent =
+                    "自動回転：" + (autoRotate ? "ON" : "OFF");
+
+                spinButton.classList.toggle(
+                    "active",
+                    autoRotate
+                );
+
+                spinButton.setAttribute(
+                    "aria-pressed",
+                    String(autoRotate)
+                );
+            });
+
+            try {
+                initializeRenderer();
+
+                [mode, frequency, component].forEach(element => {
+                    element.addEventListener(
+                        "change",
+                        loadSelectedMap
+                    );
+                });
+
+                loadSelectedMap();
+                requestAnimationFrame(animate);
+            } catch (error) {
+                showStatus(
+                    "表示を開始できませんでした。"
+                    + "WebGL対応ブラウザでお試しください。"
+                );
+
+                console.error(error);
+            }
+        })();
+    </script>
+</body>
+</html>
