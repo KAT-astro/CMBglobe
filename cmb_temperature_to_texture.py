@@ -20,14 +20,16 @@ NAME = 'COM_CMB_IQU-smica_2048_R3.00_full.fits'
 URL = ('https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/'
        'maps/component-maps/cmb/' + NAME)
 LIMIT = 300.0
+# Published Planck CMB display palette (Andrea Zonca's paperplots repository).
+PALETTE_SOURCE = 'https://github.com/zonca/paperplots/blob/master/data/Planck_Parchment_RGB.txt'
+PALETTE = np.loadtxt(ROOT / 'Planck_Parchment_RGB.txt')
 
 def temperature_colors(values):
-    """Signed linear -300..+300 microkelvin; blue/white/red display palette."""
+    """Signed linear -300..+300 microkelvin; Planck Parchment blue/pale/yellow/orange/red palette."""
     values = np.asarray(values)
     good = np.isfinite(values)
     t = np.clip((np.where(good, values, 0.) + LIMIT) / (2*LIMIT), 0, 1)
-    anchors = np.array([[5,48,97], [33,102,172], [146,197,222],
-                        [247,247,247], [244,165,130], [178,24,43], [103,0,31]])
+    anchors = PALETTE
     rgba = np.empty(values.shape + (4,), dtype=np.uint8)
     for channel in range(3):
         rgba[..., channel] = np.rint(np.interp(t, np.linspace(0,1,len(anchors)), anchors[:,channel]))
@@ -100,7 +102,7 @@ def main():
                     projection='equirectangular; pixel centres; l=180-360*(x+.5)/width; b=90-180*(y+.5)/height',
                     width=4096,height=2048,ordering='NESTED',coordinates='Galactic',
                     color_scale=dict(type='linear',minimum=-LIMIT,maximum=LIMIT,
-                                     palette='blue-white-red; display choice, not an official Planck palette'),
+                                     palette='Planck Parchment RGB', palette_source=PALETTE_SOURCE),
                     processing='nested area averaging then scalar bilinear interpolation; no extra smoothing',
                     invalid_input_pixels=invalid,confidence_mask_applied=False)
     (out/'cmb_temperature_metadata.json').write_text(json.dumps(metadata,indent=2),encoding='utf-8')

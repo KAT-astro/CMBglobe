@@ -15,7 +15,8 @@
     "type": "linear",
     "minimum": -300.0,
     "maximum": 300.0,
-    "palette": "blue-white-red; display choice, not an official Planck palette"
+    "palette": "Planck Parchment RGB",
+    "palette_source": "https://github.com/zonca/paperplots/blob/master/data/Planck_Parchment_RGB.txt"
   },
   "processing": "nested area averaging then scalar bilinear interpolation; no extra smoothing",
   "invalid_input_pixels": 0,
