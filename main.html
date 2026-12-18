@@ -208,7 +208,7 @@
         <div id="cmb-legend" hidden>
             <p class="legend-title">ΔT [µK<sub>CMB</sub>]</p>
             <div class="legend-scale">
-                <img src="./textures/cmb_temperature_colorbar.png" alt="温度ゆらぎ：下端マイナス300から上端プラス300マイクロケルビン">
+                <img src="./textures/cmb_temperature_colorbar.png?v=e0742c0f8d19" alt="温度ゆらぎ：下端マイナス300から上端プラス300マイクロケルビン">
                 <span class="legend-tick" style="top:0%">+300</span>
                 <span class="legend-tick" style="top:25%">+150</span>
                 <span class="legend-tick" style="top:50%">0</span>
@@ -259,7 +259,7 @@
             // Galactic longitude increases to the left; north is up.
             // CMB temperature also uses a FITS-derived equirectangular texture.
             const IMAGE_BASE = "./textures/";
-            const CMB_IMAGE = "./textures/cmb_temperature.png";
+            const CMB_IMAGE = "./textures/cmb_temperature.png?v=002ac1689222";
             function frequencyImage(frequency, component) {
                 const prefix = Number(frequency) < 100
                     ? `LFI_SkyMap_${frequency}-BPassCorrected-field-IQU_1024_R3.00_full`
