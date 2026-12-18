@@ -2,3 +2,6 @@
 # Original Planck FITS data stays on this computer.
 *.fits
 *.fits.gz
+
+# Incomplete source downloads
+*.fits.part

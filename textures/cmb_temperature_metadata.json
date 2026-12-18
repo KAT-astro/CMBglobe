@@ -1,0 +1,23 @@
+{
+  "source_url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/component-maps/cmb/COM_CMB_IQU-smica_2048_R3.00_full.fits",
+  "source_file": "COM_CMB_IQU-smica_2048_R3.00_full.fits",
+  "field": "I_STOKES_INP",
+  "description": "SMICA CMB temperature anisotropy; includes inpainted regions",
+  "units": "microkelvin_CMB",
+  "input_nside": 2048,
+  "output_nside": 512,
+  "projection": "equirectangular; pixel centres; l=180-360*(x+.5)/width; b=90-180*(y+.5)/height",
+  "width": 4096,
+  "height": 2048,
+  "ordering": "NESTED",
+  "coordinates": "Galactic",
+  "color_scale": {
+    "type": "linear",
+    "minimum": -300.0,
+    "maximum": 300.0,
+    "palette": "blue-white-red; display choice, not an official Planck palette"
+  },
+  "processing": "nested area averaging then scalar bilinear interpolation; no extra smoothing",
+  "invalid_input_pixels": 0,
+  "confidence_mask_applied": false
+}

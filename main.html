@@ -21,7 +21,7 @@
         #globe {
             position: fixed;
             inset: 0 auto 0 0;
-            width: calc(100% - 140px);
+            width: 100%;
             height: 100%;
             touch-action: none;
             cursor: grab;
@@ -164,7 +164,7 @@
         .legend-tick { position: absolute; left: 28px; transform: translateY(-50%); font-size: 13px; white-space: nowrap; }
         .legend-note { font-size: 11px; line-height: 1.5; color: #a8bad0; margin: 0; }
         @media (max-width: 600px) {
-            #globe { width: calc(100% - 98px); }
+            #globe { width: 100%; }
             .legend { right: 4px; width: 92px; padding: 10px 4px; }
             .legend-title { font-size: 12px; }
             .legend-tick { font-size: 11px; }
@@ -205,13 +205,24 @@
             </div>
             <p class="legend-note">Q/U/P共通<br>1以下は青<br>負の値も含む<br>3000以上は白</p>
         </div>
-        <p id="cmb-legend-note" class="legend-note" hidden>CMB：既存画像<br>数値スケール不明</p>
+        <div id="cmb-legend" hidden>
+            <p class="legend-title">ΔT [µK<sub>CMB</sub>]</p>
+            <div class="legend-scale">
+                <img src="./textures/cmb_temperature_colorbar.png" alt="温度ゆらぎ：下端マイナス300から上端プラス300マイクロケルビン">
+                <span class="legend-tick" style="top:0%">+300</span>
+                <span class="legend-tick" style="top:25%">+150</span>
+                <span class="legend-tick" style="top:50%">0</span>
+                <span class="legend-tick" style="top:75%">−150</span>
+                <span class="legend-tick" style="top:100%">−300</span>
+            </div>
+            <p class="legend-note">Planck 2018<br>SMICA・補間あり<br>線形スケール<br>範囲外は端の色</p>
+        </div>
     </aside>
 
     <nav class="controls" aria-label="マップの表示設定">
         <select id="mode" aria-label="マップの種類">
             <option value="frequency">周波数別偏光</option>
-            <option value="cmb">CMBマップ（既存画像）</option>
+            <option value="cmb">CMB温度マップ</option>
         </select>
 
         <select id="frequency" aria-label="周波数">
@@ -246,9 +257,9 @@
 
             // Frequency maps: 2:1 equirectangular PNGs generated from FITS.
             // Galactic longitude increases to the left; north is up.
-            // Legacy CMB image retains its existing Mollweide projection.
+            // CMB temperature also uses a FITS-derived equirectangular texture.
             const IMAGE_BASE = "./textures/";
-            const CMB_IMAGE = "./freq_map/CMB_MAP.png";
+            const CMB_IMAGE = "./textures/cmb_temperature.png";
             function frequencyImage(frequency, component) {
                 const prefix = Number(frequency) < 100
                     ? `LFI_SkyMap_${frequency}-BPassCorrected-field-IQU_1024_R3.00_full`
@@ -569,13 +580,13 @@
                 const isCMB = mode.value === "cmb";
 
                 $("polarization-legend").hidden = isCMB;
-                $("cmb-legend-note").hidden = !isCMB;
+                $("cmb-legend").hidden = !isCMB;
                 $("legend-component").textContent = component.value;
                 frequency.hidden = isCMB;
                 component.hidden = isCMB;
 
                 const title = isCMB
-                    ? "CMBマップ · 既存画像"
+                    ? "CMB温度 · SMICA"
                     : Number(frequency.value)
                         + " GHz · "
                         + component.value;
@@ -583,7 +594,7 @@
                 const imageURL = isCMB
                     ? CMB_IMAGE
                     : frequencyImage(frequency.value, component.value);
-                gl.uniform1i(uniforms.equirectangular, isCMB ? 0 : 1);
+                gl.uniform1i(uniforms.equirectangular, 1);
 
                 $("map-title").textContent = title;
 
