@@ -1,0 +1,19 @@
+{
+  "NSIDE": 2048,
+  "ORDERING": "NESTED",
+  "COORDSYS": "GALACTIC",
+  "POLCCONV": "COSMO",
+  "invalid_joint_input_pixels": 0,
+  "mask_policy": "Q/U common valid input pixels; honor BAD_DATA and HEALPix UNSEEN",
+  "source": "C:\\Users\\karen\\.vscode\\CMBglobe\\freq_data\\HFI_SkyMap_143-field-IQU_2048_R3.00_full.fits",
+  "output_nside": 256,
+  "width": 4096,
+  "height": 2048,
+  "units": "uK_CMB",
+  "longitude": "180 - 360*(column+0.5)/width; modulo 360",
+  "latitude": "90 - 180*(row+0.5)/height",
+  "P_scale": "screenshot tick-calibrated; log interpolation between ticks",
+  "QU_scale": "same as P: screenshot tick-calibrated; no abs; values below 1 clipped to blue",
+  "smoothing": "none; local-component nested pixel averaging and scalar interpolation",
+  "polarization_bias": "P not debiased"
+}

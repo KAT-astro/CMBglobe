@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CMB globe</title>
+    <title>Globe</title>
 
     <style>
         * {
@@ -20,8 +20,8 @@
 
         #globe {
             position: fixed;
-            inset: 0;
-            width: 100%;
+            inset: 0 auto 0 0;
+            width: calc(100% - 140px);
             height: 100%;
             touch-action: none;
             cursor: grab;
@@ -41,7 +41,7 @@
         h1 {
             margin: 0 0 10px;
             color: #ff9800;
-            font-size: 28px;
+            font-size: 40px;
             font-weight: 800;
             letter-spacing: 0.02em;
         }
@@ -49,17 +49,17 @@
         header p {
             margin: 5px 0;
             color: #a8bad0;
-            font-size: 12px;
+            font-size: 16px;
         }
 
         #map-title {
             color: #ecf3ff;
-            font-size: 14px;
+            font-size: 20px;
         }
 
         #status {
             position: fixed;
-            top: 135px;
+            top: 155px;
             left: 24px;
             max-width: calc(100% - 48px);
             color: #fbd99b;
@@ -84,7 +84,6 @@
             backdrop-filter: blur(12px);
         }
 
-        .game-list-link,
         button,
         select {
             padding: 9px 12px;
@@ -96,20 +95,17 @@
             cursor: pointer;
         }
 
-        .game-list-link:hover,
         button:hover,
         select:hover {
             background: #304d6e;
         }
 
-        .game-list-link:focus-visible,
         button:focus-visible,
         select:focus-visible {
             outline: 2px solid #ff9800;
             outline-offset: 3px;
         }
 
-        .game-list-link { text-decoration: none; }
 
         button.active {
             border-color: #ff9800;
@@ -137,7 +133,7 @@
             }
 
             h1 {
-                font-size: 25px;
+                font-size: 32px;
             }
 
             header .hint {
@@ -156,28 +152,66 @@
                 font-size: 12px;
             }
         }
+
+        .legend {
+            position: fixed; right: 20px; top: 50%; transform: translateY(-50%);
+            width: 110px; padding: 12px 8px; border-radius: 12px;
+            background: rgba(7,16,28,.85); pointer-events: none;
+        }
+        .legend-title { margin: 0 0 18px; font-size: 14px; }
+        .legend-scale { position: relative; height: clamp(150px, 44vh, 420px); margin-bottom: 18px; }
+        .legend-scale img { width: 22px; height: 100%; display: block; border: 1px solid #7b8ca2; }
+        .legend-tick { position: absolute; left: 28px; transform: translateY(-50%); font-size: 13px; white-space: nowrap; }
+        .legend-note { font-size: 11px; line-height: 1.5; color: #a8bad0; margin: 0; }
+        @media (max-width: 600px) {
+            #globe { width: calc(100% - 98px); }
+            .legend { right: 4px; width: 92px; padding: 10px 4px; }
+            .legend-title { font-size: 12px; }
+            .legend-tick { font-size: 11px; }
+            header .hint { font-size: 14px; max-width: calc(100vw - 32px); }
+            #status { top: 148px; max-width: calc(100% - 120px); }
+        }
+        @media (max-height: 500px) {
+            .legend-scale { height: 120px; }
+            .legend-note { font-size: 10px; }
+        }
     </style>
 </head>
 
 <body>
     <canvas
         id="globe"
-        aria-label="ドラッグで回転、ホイールまたはピンチで拡大するCMB全天図">
+        aria-label="ドラッグで回転、ホイールまたはピンチで拡大する全天図">
     </canvas>
 
     <header>
-        <h1>CMB globe</h1>
+        <h1>Globe</h1>
         <p id="map-title">353 GHz · Q</p>
         <p class="hint">ドラッグで回転 · ホイール／ピンチでズーム</p>
     </header>
 
     <div id="status" role="status" aria-live="polite"></div>
 
+    <aside class="legend" aria-label="マップのカラースケール">
+        <div id="polarization-legend">
+            <p class="legend-title">µK<sub>CMB</sub> · <span id="legend-component">Q</span></p>
+            <div class="legend-scale">
+                <img src="./textures/polarization_colorbar.png" alt="下端1から上端3000までの共通カラースケール">
+                <span class="legend-tick" style="top:0%">3×10³</span>
+                <span class="legend-tick" style="top:13.721716%">10³</span>
+                <span class="legend-tick" style="top:42.481144%">10²</span>
+                <span class="legend-tick" style="top:71.240572%">10</span>
+                <span class="legend-tick" style="top:100%">1</span>
+            </div>
+            <p class="legend-note">Q/U/P共通<br>1以下は青<br>負の値も含む<br>3000以上は白</p>
+        </div>
+        <p id="cmb-legend-note" class="legend-note" hidden>CMB：既存画像<br>数値スケール不明</p>
+    </aside>
+
     <nav class="controls" aria-label="マップの表示設定">
-        <a class="game-list-link" href="../hp/game.html">ゲーム一覧</a>
         <select id="mode" aria-label="マップの種類">
             <option value="frequency">周波数別偏光</option>
-            <option value="cmb">CMBマップ</option>
+            <option value="cmb">CMBマップ（既存画像）</option>
         </select>
 
         <select id="frequency" aria-label="周波数">
@@ -200,9 +234,6 @@
             自動回転：OFF
         </button>
 
-        <button id="reset" type="button">
-            リセット
-        </button>
     </nav>
 
     <div class="credit">
@@ -217,7 +248,7 @@
             // Galactic longitude increases to the left; north is up.
             // Legacy CMB image retains its existing Mollweide projection.
             const IMAGE_BASE = "./textures/";
-            const CMB_IMAGE = "./freq_data/CMB_MAP.png";
+            const CMB_IMAGE = "./freq_map/CMB_MAP.png";
             function frequencyImage(frequency, component) {
                 const prefix = Number(frequency) < 100
                     ? `LFI_SkyMap_${frequency}-BPassCorrected-field-IQU_1024_R3.00_full`
@@ -537,11 +568,14 @@
                 const thisRequest = ++requestId;
                 const isCMB = mode.value === "cmb";
 
+                $("polarization-legend").hidden = isCMB;
+                $("cmb-legend-note").hidden = !isCMB;
+                $("legend-component").textContent = component.value;
                 frequency.hidden = isCMB;
                 component.hidden = isCMB;
 
                 const title = isCMB
-                    ? "CMBマップ"
+                    ? "CMBマップ · 既存画像"
                     : Number(frequency.value)
                         + " GHz · "
                         + component.value;
@@ -641,7 +675,7 @@
                     if (thisRequest !== requestId) return;
 
                     showStatus(
-                        "画像が見つかりません。この周波数のPNGを生成してください。"
+                        isCMB ? "CMB画像を読み込めませんでした。" : "画像を読み込めませんでした。再読み込みしてください。"
                     );
                 };
 
@@ -667,12 +701,12 @@
 
                 const width = Math.max(
                     1,
-                    Math.round(window.innerWidth * pixelRatio)
+                    Math.round(canvas.clientWidth * pixelRatio)
                 );
 
                 const height = Math.max(
                     1,
-                    Math.round(window.innerHeight * pixelRatio)
+                    Math.round(canvas.clientHeight * pixelRatio)
                 );
 
                 if (
@@ -795,11 +829,6 @@
                 );
             }, { passive: false });
 
-            $("reset").addEventListener("click", () => {
-                longitude = 0;
-                latitude = 0;
-                distance = DEFAULT_DISTANCE;
-            });
 
             spinButton.addEventListener("click", () => {
                 autoRotate = !autoRotate;
