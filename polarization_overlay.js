@@ -52,18 +52,24 @@
                 console.error(error);
             }
         }
-        static project(point, longitude, latitude, distance, width, height, verticalOffset = 0.16) {
+        static project(point, longitude, latitude, distance, width, height, verticalOffset = 0.16, skyTanHalfFov = 0) {
             const cl = Math.cos(longitude), sl = Math.sin(longitude);
             const ca = Math.cos(latitude), sa = Math.sin(latitude);
             const x = cl*point[0] - sl*point[2];
             const z1 = sl*point[0] + cl*point[2];
             const y = ca*point[1] - sa*z1;
             const z = sa*point[1] + ca*z1;
+            if (skyTanHalfFov > 0) {
+                // Inverse of the inside sky ray in the WebGL shader.
+                if (z <= 0.0001) return null;
+                const scale = height / (2 * skyTanHalfFov * z);
+                return [width/2 - x*scale, height/2 - y*scale];
+            }
             if (distance*z <= 1) return null; // Occluded by the sphere.
             const scale = height / (2*0.42*(distance-z));
             return [width/2 + x*scale, height*(0.5-verticalOffset/2) - y*scale];
         }
-        draw(longitude, latitude, distance, width, height, pixelRatio, ready, verticalOffset = 0.16) {
+        draw(longitude, latitude, distance, width, height, pixelRatio, ready, verticalOffset = 0.16, skyTanHalfFov = 0) {
             if (!this.enabled) return;
             const canvas = this.canvas, ctx = this.ctx;
             if (canvas.width !== width || canvas.height !== height) {
@@ -79,7 +85,7 @@
                     const c = Math.cos(a), s = Math.sin(a);
                     return PolarizationOverlay.project([
                         c*row[0]+s*row[3], c*row[1]+s*row[4], c*row[2]+s*row[5]
-                    ],longitude,latitude,distance,width,height,verticalOffset);
+                    ],longitude,latitude,distance,width,height,verticalOffset,skyTanHalfFov);
                 });
                 if (points.some(p => !p)) continue;
                 ctx.moveTo(...points[0]);

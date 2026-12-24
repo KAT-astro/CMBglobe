@@ -258,6 +258,83 @@
             background-size: 5px 5px;
             background-repeat: no-repeat;
         }
+        .view-switch {
+            position: fixed;
+            z-index: 3;
+            top: max(22px, env(safe-area-inset-top));
+            right: max(24px, env(safe-area-inset-right));
+            display: flex;
+            padding: 3px;
+            border: 1px solid #466080;
+            border-radius: 24px;
+            background: #0a1729ed;
+        }
+        .view-switch button {
+            min-height: 36px;
+            padding: 0 16px;
+            background: transparent;
+            border: none;
+            border-radius: 20px;
+            color: #dbe8fa;
+            font-weight: 600;
+        }
+        .view-switch [aria-pressed="true"] { background: #ffad3b; color: #101c2b; }
+        body.sky-view { display: block; padding: 0; }
+        .sky-view .map-stage { display: contents; }
+        .sky-view #globe, .sky-view #polarization-lines {
+            position: fixed; inset: 0; width: 100%; height: 100%;
+        }
+        .sky-view header {
+            position: fixed; inset: 0 0 auto;
+            padding: max(20px, env(safe-area-inset-top)) 24px 40px;
+            background: linear-gradient(#030d1eef, #030d1eaa 65%, transparent);
+            text-shadow: 0 1px 4px #000;
+        }
+        .sky-view header p { color: #f0f5ff; }
+        .sky-view .legend {
+            position: fixed; right: max(14px, env(safe-area-inset-right));
+            top: 50%; transform: translateY(-50%);
+            background: #07101ce6; border-radius: 12px;
+        }
+        .sky-view .controls {
+            position: fixed; left: 50%; transform: translateX(-50%);
+            bottom: calc(32px + env(safe-area-inset-bottom));
+        }
+        .sky-view .credit {
+            position: fixed; inset: auto 0 0; padding: 4px 0 max(8px, env(safe-area-inset-bottom));
+            color: white; text-shadow: 0 1px 4px black; background: linear-gradient(transparent, #061025bd);
+        }
+        .sky-view #status:not(:empty) {
+            top: 50%; bottom: auto; left: 50%; transform: translate(-50%,-50%);
+            background: #07101cee; padding: 10px 15px; border-radius: 8px;
+        }
+        .sky-view.sky-clear :is(header, .view-switch, .controls, .legend, .credit) { visibility: hidden; }
+        @media (max-width: 600px) {
+            .view-switch { top: max(10px, env(safe-area-inset-top)); right: 12px; }
+            .view-switch button { font-size: 12px; padding: 0 11px; }
+            header h1 { font-size: clamp(23px, 7vw, 32px); }
+            .sky-view header { padding: max(14px, env(safe-area-inset-top)) 12px 30px; }
+            .sky-view .controls { width: calc(100% - 24px); }
+            .sky-view .legend {
+                top: 47%; right: 8px; width: 72px; padding: 10px 7px;
+                height: min(36dvh, 300px);
+            }
+            .sky-view .legend-note { display: none; }
+            .sky-view .legend-scale { margin-bottom: 7px; }
+            .sky-view .legend-title { font-size: 10px; }
+        }
+        @media (max-height: 520px) {
+            .sky-view h1, .sky-view .legend-note, .sky-view .credit { display: none; }
+            .sky-view .controls { bottom: 8px; gap: 5px; padding: 5px; }
+            .sky-view .controls :is(button, select) { font-size: 12px; }
+            .sky-view header { padding: 8px 12px 22px; }
+            .sky-view .legend { height: 42dvh; width: 78px; top: 46%; padding: 6px; }
+            .sky-view .legend-title { font-size: 11px; margin-bottom: 12px; }
+            .sky-view .legend-scale { height: calc(100% - 40px); }
+            .sky-view .legend > div { height: 100%; }
+            .sky-view .legend-tick { font-size: 11px; }
+            .view-switch { top: 8px; right: max(12px, env(safe-area-inset-right)); }
+        }
     </style>
 </head>
 
@@ -268,6 +345,11 @@
         <p class="hint">ドラッグで回転 · ピンチ／ホイールでズーム</p>
         <p id="polarization-note" hidden></p>
     </header>
+
+    <div class="view-switch" role="group" aria-label="視点">
+        <button id="view-globe" type="button" aria-pressed="true">球体</button>
+        <button id="view-sky" type="button" aria-pressed="false">天球</button>
+    </div>
 
     <div id="status" role="status" aria-live="polite"></div>
 
@@ -340,7 +422,7 @@
         ESA / Planck Collaboration · 2018
     </div>
 
-    <script src="./polarization_overlay.js?v=2-mobile"></script>
+    <script src="./polarization_overlay.js?v=3-sky"></script>
     <script>
         (() => {
             "use strict";
@@ -394,6 +476,44 @@
             let latitude = 0;
             let distance = DEFAULT_DISTANCE;
             let autoRotate = false;
+            let inside = false;
+            let skyMode = "cmb";
+            let globeMode = mode.value;
+            let skyFov = 75;
+            let tapStart = null;
+            const hint = document.querySelector(".hint");
+            const globeHint = hint.textContent;
+
+            function switchView(nextInside) {
+                if (inside === nextInside) return;
+                if (inside) skyMode = mode.value;
+                else globeMode = mode.value;
+                inside = nextInside;
+                tapStart = null;
+                document.body.classList.remove("sky-clear");
+                document.body.classList.toggle("sky-view", inside);
+                $("view-globe").setAttribute("aria-pressed", String(!inside));
+                $("view-sky").setAttribute("aria-pressed", String(inside));
+                hint.textContent = inside ? "ドラッグで見渡す · ピンチで拡大 · タップで表示切替" : globeHint;
+                const nextMode = inside ? skyMode : globeMode;
+                if (mode.value !== nextMode) {
+                    mode.value = nextMode;
+                    loadSelectedMap();
+                }
+            }
+            $("view-globe").addEventListener("click", () => switchView(false));
+            $("view-sky").addEventListener("click", () => switchView(true));
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape") document.body.classList.remove("sky-clear");
+            });
+
+            function zoom(factor) {
+                if (inside) {
+                    skyFov = clamp(skyFov * factor, 18, 110);
+                } else {
+                    distance = clamp(distance * factor, MIN_DISTANCE, MAX_DISTANCE);
+                }
+            }
 
             let program = null;
             let currentTexture = null;
@@ -435,33 +555,35 @@
                 uniform float latitude;
                 uniform float verticalOffset;
                 uniform bool ready;
-                uniform bool equirectangular;
+                uniform float skyTanHalfFov;
 
                 const float PI = 3.141592653589793;
 
                 void main() {
                     vec3 background = vec3(0.027, 0.055, 0.095);
 
-                    vec3 ray = normalize(vec3(
-                        screenPosition.x * aspect * 0.42,
-                        (screenPosition.y - verticalOffset) * 0.42,
-                        -1.0
-                    ));
-
-                    vec3 origin = vec3(0.0, 0.0, cameraDistance);
-
-                    float b = dot(origin, ray);
-                    float discriminant =
-                        b * b - dot(origin, origin) + 1.0;
-
-                    if (discriminant < 0.0 || !ready) {
+                    if (!ready) {
                         gl_FragColor = vec4(background, 1.0);
                         return;
                     }
-
-                    vec3 normal = normalize(
-                        origin + (-b - sqrt(discriminant)) * ray
-                    );
+                    vec3 normal;
+                    if (skyTanHalfFov > 0.0) {
+                        // At the sky centre each ray directly specifies a direction.
+                        // Galactic north is up and increasing longitude is to the left.
+                        normal = normalize(vec3(-screenPosition.x * aspect * skyTanHalfFov,
+                                                screenPosition.y * skyTanHalfFov, 1.0));
+                    } else {
+                        vec3 ray = normalize(vec3(screenPosition.x * aspect * 0.42,
+                                                  (screenPosition.y - verticalOffset) * 0.42, -1.0));
+                        vec3 origin = vec3(0.0, 0.0, cameraDistance);
+                        float b = dot(origin, ray);
+                        float discriminant = b * b - dot(origin, origin) + 1.0;
+                        if (discriminant < 0.0) {
+                            gl_FragColor = vec4(background, 1.0);
+                            return;
+                        }
+                        normal = normalize(origin + (-b - sqrt(discriminant)) * ray);
+                    }
 
                     float ca = cos(latitude);
                     float sa = sin(latitude);
@@ -481,36 +603,7 @@
                         clamp(normal.y, -1.0, 1.0)
                     );
 
-                    vec2 mapPosition;
-                    if (equirectangular) {
-                        mapPosition = vec2(fract(0.5 - lon / (2.0 * PI)), 0.5 + lat / PI);
-                    } else {
-                    // モルワイデ投影の補助角を求める。
-                    // モルワイデ投影の補助角を、極付近でも安定する二分法で求める。
-                    float lower = -PI / 2.0;
-                    float upper =  PI / 2.0;
-                    float target = PI * sin(lat);
-
-                    for (int i = 0; i < 24; i++) {
-                        float middle = (lower + upper) * 0.5;
-                        float value = 2.0 * middle + sin(2.0 * middle);
-
-                        if (value < target) {
-                            lower = middle;
-                        } else {
-                            upper = middle;
-                        }
-                    }
-
-                    float theta = (lower + upper) * 0.5;
-
-                    // 画像全体を縮めず、本来の投影位置を参照する。
-                    mapPosition = vec2(
-                        0.5 - lon * cos(theta) / (2.0 * PI),
-                        0.5 + 0.5 * sin(theta)
-                    );
-
-                    }
+                    vec2 mapPosition = vec2(fract(0.5 - lon / (2.0 * PI)), 0.5 + lat / PI);
                     vec4 sampleColor = texture2D(sky, mapPosition);
                     gl_FragColor = vec4(
                         mix(background, sampleColor.rgb, sampleColor.a),
@@ -613,7 +706,7 @@
                     "latitude",
                     "verticalOffset",
                     "ready",
-                    "equirectangular"
+                    "skyTanHalfFov"
                 ].forEach(name => {
                     uniforms[name] = gl.getUniformLocation(
                         program,
@@ -707,7 +800,7 @@
                 const imageURL = isCMB
                     ? CMB_IMAGE
                     : frequencyImage(frequency.value, component.value);
-                gl.uniform1i(uniforms.equirectangular, 1);
+
 
                 $("map-title").textContent = title;
 
@@ -849,7 +942,9 @@
                 const renderDistance = mobile
                     ? 1 + (distance - 1) * (fitDistance - 1) / (DEFAULT_DISTANCE - 1)
                     : distance;
-                const verticalOffset = mobile ? 0 : 0.16;
+                const verticalOffset = mobile || inside ? 0 : 0.16;
+                const skyTanHalfFov = inside ? Math.tan(skyFov * Math.PI / 360) : 0;
+                gl.uniform1f(uniforms.skyTanHalfFov, skyTanHalfFov);
                 gl.uniform1f(uniforms.verticalOffset, verticalOffset);
                 gl.uniform1f(uniforms.aspect, width / height);
                 gl.uniform1f(
@@ -865,7 +960,7 @@
                 );
 
                 gl.drawArrays(gl.TRIANGLES, 0, 6);
-                polarization.draw(longitude, latitude, renderDistance, width, height, pixelRatio, !!currentTexture, verticalOffset);
+                polarization.draw(longitude, latitude, renderDistance, width, height, pixelRatio, !!currentTexture, verticalOffset, skyTanHalfFov);
 
                 requestAnimationFrame(animate);
             }
@@ -881,6 +976,7 @@
                     event.clientY
                 ]);
 
+                tapStart = inside && pointers.size === 1 ? [event.clientX, event.clientY] : null;
                 canvas.setPointerCapture(event.pointerId);
                 canvas.classList.add("dragging");
                 pinchDistance = 0;
@@ -890,6 +986,9 @@
                 if (!pointers.has(event.pointerId)) return;
 
                 const previous = pointers.get(event.pointerId);
+                if (tapStart && Math.hypot(event.clientX-tapStart[0], event.clientY-tapStart[1]) > 6) {
+                    tapStart = null;
+                }
 
                 pointers.set(event.pointerId, [
                     event.clientX,
@@ -897,14 +996,12 @@
                 ]);
 
                 if (pointers.size === 1) {
-                    longitude -= (
-                        event.clientX - previous[0]
-                    ) * 0.006;
-
+                    const sensitivity = inside
+                        ? 2 * Math.tan(skyFov * Math.PI / 360) / Math.max(canvas.clientHeight, 1)
+                        : 0.006;
+                    longitude += (event.clientX - previous[0]) * sensitivity * (inside ? 1 : -1);
                     latitude = clamp(
-                        latitude + (
-                            event.clientY - previous[1]
-                        ) * 0.006,
+                        latitude + (event.clientY - previous[1]) * sensitivity,
                         -Math.PI / 2,
                         Math.PI / 2
                     );
@@ -917,13 +1014,7 @@
                     );
 
                     if (pinchDistance && nextPinchDistance) {
-                        distance = clamp(
-                            distance
-                                * pinchDistance
-                                / nextPinchDistance,
-                            MIN_DISTANCE,
-                            MAX_DISTANCE
-                        );
+                        zoom(pinchDistance / nextPinchDistance);
                     }
 
                     pinchDistance = nextPinchDistance;
@@ -931,6 +1022,11 @@
             });
 
             function endPointer(event) {
+                if (inside && tapStart && event.type === "pointerup" &&
+                    Math.hypot(event.clientX-tapStart[0], event.clientY-tapStart[1]) <= 6) {
+                    document.body.classList.toggle("sky-clear");
+                }
+                tapStart = null;
                 pointers.delete(event.pointerId);
                 pinchDistance = 0;
 
@@ -955,11 +1051,7 @@
                         ? event.deltaY * window.innerHeight
                         : event.deltaY;
 
-                distance = clamp(
-                    distance * Math.exp(delta * 0.001),
-                    MIN_DISTANCE,
-                    MAX_DISTANCE
-                );
+                zoom(Math.exp(delta * 0.001));
             }, { passive: false });
 
 
