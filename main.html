@@ -434,7 +434,7 @@
         </select>
 
         <button id="track" type="button" aria-pressed="false" hidden
-                title="現在地と端末の方位から空を表示します">方位追従：OFF</button>
+                title="スマホを向けた方向の空を表示します">端末追従：OFF</button>
         <button id="polarization-toggle" type="button" aria-pressed="false" hidden>偏光線：OFF</button>
         <button id="spin" type="button" aria-pressed="false">
             自動回転：OFF
@@ -447,7 +447,7 @@
     </div>
 
     <script src="./polarization_overlay.js?v=4-tracking"></script>
-    <script src="./sky_tracking.js?v=1"></script>
+    <script src="./sky_tracking.js?v=3"></script>
     <script>
         (() => {
             "use strict";
@@ -518,7 +518,7 @@
                 if (state === "on" && trackButton.getAttribute("aria-pressed") === "true") return;
                 const tracking = state !== "off";
                 document.body.classList.toggle("tracking", tracking);
-                trackButton.textContent = state === "waiting" ? "中止" : "方位追従：" + (tracking ? "ON" : "OFF");
+                trackButton.textContent = state === "waiting" ? "中止" : "端末追従：" + (tracking ? "ON" : "OFF");
                 trackButton.classList.toggle("active", tracking);
                 trackButton.setAttribute("aria-pressed", String(state === "on"));
                 spinButton.disabled = tracking;

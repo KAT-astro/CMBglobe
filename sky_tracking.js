@@ -4,7 +4,6 @@
     "use strict";
     const rad = Math.PI / 180;
     const { sin, cos, atan2, hypot } = Math;
-    const compassPoints = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
 
     // NOAA WMM2025, 2025.0 to 2030.0. Columns n,m,g,h,dg/dt,dh/dt.
     // https://www.ncei.noaa.gov/products/world-magnetic-model/wmm-coefficients
@@ -212,33 +211,6 @@
         ctx.strokeStyle = "#b0fff3";
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.font = "bold 13px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        function badge(x,y,text) {
-            ctx.fillStyle = "#061427ed";
-            const half = ctx.measureText(text).width/2 + 7;
-            ctx.fillRect(x-half,y-11,2*half,22);
-            ctx.fillStyle = "#b0fff3";
-            ctx.fillText(text,x,y);
-        }
-        const marks = [];
-        for (let i=0; i<8; i++) {
-            const angle = i*Math.PI/4;
-            const dot = v => v[0]*sin(angle) + v[1]*cos(angle);
-            const depth = dot(forward);
-            if (depth <= 0) continue;
-            const x = w/2 + f*dot(right)/depth, y = h/2 - f*dot(up)/depth;
-            if (x<24 || x>w-24 || y<12 || y>h-12) continue;
-            badge(x,y,compassPoints[i]);
-            marks.push([x,y]);
-        }
-        for (const t of [.72,.28,.5]) {
-            const x = start[0]+t*(end[0]-start[0]), y = start[1]+t*(end[1]-start[1]);
-            if (x<32 || x>w-32 || y<12 || y>h-12 || marks.some(p=>hypot(x-p[0],y-p[1])<58)) continue;
-            badge(x,y,"地平線");
-            break;
-        }
     }
 
     class SkyTracker {
@@ -346,11 +318,8 @@
             }
             horizon(this.ctx, frame, width, height, tanHalf, pixelRatio);
             const [e,n,u] = frame[2];
-            const az = (Math.round(atan2(e,n)/rad)+360)%360;
             const alt = Math.round(atan2(u,hypot(e,n))/rad);
-            const label = Math.abs(alt) === 90 ? (alt>0 ? "天頂" : "天底")
-                : compassPoints[Math.round(az/45)%8]+" "+az+"°";
-            const text = label+"　高度 "+(alt>0 ? "+" : "")+alt+"°";
+            const text = "画面中央の高度角 " + (alt>0 ? "+" : "") + alt + "°";
             if (text !== this.lastLabel) {
                 this.notify("on", text);
                 this.lastLabel = text;
