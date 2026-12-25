@@ -335,6 +335,25 @@
             .sky-view .legend-tick { font-size: 11px; }
             .view-switch { top: 8px; right: max(12px, env(safe-area-inset-right)); }
         }
+        #horizon {
+            position: fixed; inset: 0; width: 100%; height: 100%;
+            z-index: 1; pointer-events: none;
+        }
+        #tracking-note {
+            max-width: min(80vw, 490px); line-height: 1.45;
+            font-size: 14px; font-weight: 600; color: #b0fff3;
+            font-variant-numeric: tabular-nums;
+        }
+        .controls button:disabled { opacity: .55; cursor: default; }
+        @media (max-width: 600px) {
+            .sky-view .controls.is-cmb #mode, .sky-view #track,
+            .sky-view .controls:not(.is-cmb) #spin { grid-column: span 3; }
+            #tracking-note { font-size: 12px; max-width: 90vw; }
+        }
+        @media (max-height: 520px) {
+            .sky-view #tracking-note { font-size: 12px; margin: 0; }
+            .sky-view.tracking .hint { display: none; }
+        }
     </style>
 </head>
 
@@ -343,6 +362,7 @@
         <h1>CMB Globe</h1>
         <p id="map-title">353 GHz · Q</p>
         <p class="hint">ドラッグで回転 · ピンチ／ホイールでズーム</p>
+        <p id="tracking-note" hidden></p>
         <p id="polarization-note" hidden></p>
     </header>
 
@@ -360,6 +380,8 @@
     </canvas>
 
     <canvas id="polarization-lines" aria-hidden="true" hidden></canvas>
+
+    <canvas id="horizon" aria-hidden="true" hidden></canvas>
 
     <aside class="legend" aria-label="マップのカラースケール">
         <div id="polarization-legend">
@@ -411,6 +433,8 @@
             <option value="P">P</option>
         </select>
 
+        <button id="track" type="button" aria-pressed="false" hidden
+                title="現在地と端末の方位から空を表示します">方位追従：OFF</button>
         <button id="polarization-toggle" type="button" aria-pressed="false" hidden>偏光線：OFF</button>
         <button id="spin" type="button" aria-pressed="false">
             自動回転：OFF
@@ -422,7 +446,8 @@
         ESA / Planck Collaboration · 2018
     </div>
 
-    <script src="./polarization_overlay.js?v=3-sky"></script>
+    <script src="./polarization_overlay.js?v=4-tracking"></script>
+    <script src="./sky_tracking.js?v=1"></script>
     <script>
         (() => {
             "use strict";
@@ -484,17 +509,54 @@
             const hint = document.querySelector(".hint");
             const globeHint = hint.textContent;
 
+            const trackButton = $("track");
+            const skyHint = "ドラッグで見渡す · ピンチで拡大 · タップで表示切替";
+            const tracker = new SkyTracker($("horizon"), (state, message) => {
+                const note = $("tracking-note");
+                note.textContent = message;
+                note.hidden = !message;
+                if (state === "on" && trackButton.getAttribute("aria-pressed") === "true") return;
+                const tracking = state !== "off";
+                document.body.classList.toggle("tracking", tracking);
+                trackButton.textContent = state === "waiting" ? "中止" : "方位追従：" + (tracking ? "ON" : "OFF");
+                trackButton.classList.toggle("active", tracking);
+                trackButton.setAttribute("aria-pressed", String(state === "on"));
+                spinButton.disabled = tracking;
+                hint.textContent = tracking ? "背面を空へ · ピンチで拡大 · タップで表示切替" : skyHint;
+                if (!tracking) document.body.classList.remove("sky-clear");
+            });
+            function stopTracking() {
+                // Keep looking at the last tracked sky position when returning to manual mode.
+                const m = tracker.matrix;
+                if (m) {
+                    longitude = Math.atan2(m[6], m[8]);
+                    latitude = Math.atan2(m[7], Math.hypot(m[6],m[8]));
+                }
+                tracker.stop();
+            }
+            trackButton.addEventListener("click", () => {
+                if (!inside) return;
+                if (tracker.active) return stopTracking();
+                if (autoRotate) spinButton.click();
+                tracker.start();
+            });
+            window.addEventListener("pagehide", () => {
+                if (tracker.active) stopTracking();
+            });
+
             function switchView(nextInside) {
                 if (inside === nextInside) return;
                 if (inside) skyMode = mode.value;
                 else globeMode = mode.value;
+                if (!nextInside) stopTracking();
                 inside = nextInside;
+                trackButton.hidden = !inside;
                 tapStart = null;
                 document.body.classList.remove("sky-clear");
                 document.body.classList.toggle("sky-view", inside);
                 $("view-globe").setAttribute("aria-pressed", String(!inside));
                 $("view-sky").setAttribute("aria-pressed", String(inside));
-                hint.textContent = inside ? "ドラッグで見渡す · ピンチで拡大 · タップで表示切替" : globeHint;
+                hint.textContent = inside ? skyHint : globeHint;
                 const nextMode = inside ? skyMode : globeMode;
                 if (mode.value !== nextMode) {
                     mode.value = nextMode;
@@ -556,6 +618,8 @@
                 uniform float verticalOffset;
                 uniform bool ready;
                 uniform float skyTanHalfFov;
+                uniform bool tracking;
+                uniform mat3 skyBasis;
 
                 const float PI = 3.141592653589793;
 
@@ -585,17 +649,17 @@
                         normal = normalize(origin + (-b - sqrt(discriminant)) * ray);
                     }
 
-                    float ca = cos(latitude);
-                    float sa = sin(latitude);
-
-                    normal = vec3(
-                        normal.x,
-                        ca * normal.y + sa * normal.z,
-                        -sa * normal.y + ca * normal.z
-                    );
-
-                    float lon =
-                        atan(normal.x, normal.z) + longitude;
+                    float lon;
+                    if (tracking) {
+                        normal = skyBasis * normal;
+                        lon = atan(normal.x, normal.z);
+                    } else {
+                        float ca = cos(latitude);
+                        float sa = sin(latitude);
+                        normal = vec3(normal.x, ca * normal.y + sa * normal.z,
+                                      -sa * normal.y + ca * normal.z);
+                        lon = atan(normal.x, normal.z) + longitude;
+                    }
 
                     lon = mod(lon + PI, 2.0 * PI) - PI;
 
@@ -706,7 +770,9 @@
                     "latitude",
                     "verticalOffset",
                     "ready",
-                    "skyTanHalfFov"
+                    "skyTanHalfFov",
+                    "tracking",
+                    "skyBasis"
                 ].forEach(name => {
                     uniforms[name] = gl.getUniformLocation(
                         program,
@@ -944,6 +1010,10 @@
                     : distance;
                 const verticalOffset = mobile || inside ? 0 : 0.16;
                 const skyTanHalfFov = inside ? Math.tan(skyFov * Math.PI / 360) : 0;
+                const basis = inside && tracker.active
+                    ? tracker.draw(width, height, skyTanHalfFov, pixelRatio) : null;
+                gl.uniform1i(uniforms.tracking, basis ? 1 : 0);
+                if (basis) gl.uniformMatrix3fv(uniforms.skyBasis, false, basis);
                 gl.uniform1f(uniforms.skyTanHalfFov, skyTanHalfFov);
                 gl.uniform1f(uniforms.verticalOffset, verticalOffset);
                 gl.uniform1f(uniforms.aspect, width / height);
@@ -960,7 +1030,7 @@
                 );
 
                 gl.drawArrays(gl.TRIANGLES, 0, 6);
-                polarization.draw(longitude, latitude, renderDistance, width, height, pixelRatio, !!currentTexture, verticalOffset, skyTanHalfFov);
+                polarization.draw(longitude, latitude, renderDistance, width, height, pixelRatio, !!currentTexture, verticalOffset, skyTanHalfFov, basis);
 
                 requestAnimationFrame(animate);
             }
@@ -996,6 +1066,7 @@
                 ]);
 
                 if (pointers.size === 1) {
+                    if (tracker.active) return;
                     const sensitivity = inside
                         ? 2 * Math.tan(skyFov * Math.PI / 360) / Math.max(canvas.clientHeight, 1)
                         : 0.006;

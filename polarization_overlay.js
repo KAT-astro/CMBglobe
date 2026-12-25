@@ -52,7 +52,15 @@
                 console.error(error);
             }
         }
-        static project(point, longitude, latitude, distance, width, height, verticalOffset = 0.16, skyTanHalfFov = 0) {
+        static project(point, longitude, latitude, distance, width, height, verticalOffset = 0.16, skyTanHalfFov = 0, basis = null) {
+            if (basis) {
+                // Columns of skyBasis are screen left, up and forward in Galactic coordinates.
+                const dot = i => basis[i]*point[0] + basis[i+1]*point[1] + basis[i+2]*point[2];
+                const depth = dot(6);
+                if (depth <= 0.0001) return null;
+                const scale = height / (2 * skyTanHalfFov * depth);
+                return [width/2 - dot(0)*scale, height/2 - dot(3)*scale];
+            }
             const cl = Math.cos(longitude), sl = Math.sin(longitude);
             const ca = Math.cos(latitude), sa = Math.sin(latitude);
             const x = cl*point[0] - sl*point[2];
@@ -69,7 +77,7 @@
             const scale = height / (2*0.42*(distance-z));
             return [width/2 + x*scale, height*(0.5-verticalOffset/2) - y*scale];
         }
-        draw(longitude, latitude, distance, width, height, pixelRatio, ready, verticalOffset = 0.16, skyTanHalfFov = 0) {
+        draw(longitude, latitude, distance, width, height, pixelRatio, ready, verticalOffset = 0.16, skyTanHalfFov = 0, basis = null) {
             if (!this.enabled) return;
             const canvas = this.canvas, ctx = this.ctx;
             if (canvas.width !== width || canvas.height !== height) {
@@ -85,7 +93,7 @@
                     const c = Math.cos(a), s = Math.sin(a);
                     return PolarizationOverlay.project([
                         c*row[0]+s*row[3], c*row[1]+s*row[4], c*row[2]+s*row[5]
-                    ],longitude,latitude,distance,width,height,verticalOffset,skyTanHalfFov);
+                    ],longitude,latitude,distance,width,height,verticalOffset,skyTanHalfFov,basis);
                 });
                 if (points.some(p => !p)) continue;
                 ctx.moveTo(...points[0]);
