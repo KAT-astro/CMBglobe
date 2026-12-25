@@ -173,44 +173,61 @@
         return new Float32Array([...right.map(x => -x), ...up, ...forward]);
     }
 
-    // The local tangent plane cuts the perspective image in a straight line.
-    function horizon(ctx, frame, width, height, tanHalf, pixelRatio) {
+    // A miniature hemisphere in camera coordinates. The local vertical sets
+    // the roll, and its forward component sets the sky/ground split.
+    function drawTilt(ctx, frame) {
         const [right, up, forward] = frame;
-        const w = width/pixelRatio, h = height/pixelRatio, f = h/(2*tanHalf);
-        ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
-        ctx.clearRect(0,0,w,h);
-        const a = right[2], b = -up[2], c = forward[2]*f;
-        const level = ([x,y]) => a*(x-w/2) + b*(y-h/2) + c;
-        const corners = [[0,0],[w,0],[w,h],[0,h]];
-        const crossings = [], ground = [];
-        for (let i=0; i<4; ++i) {
-            const p = corners[i], q = corners[(i+1)%4];
-            const s = level(p), t = level(q);
-            if (s < 0) ground.push(p);
-            if ((s < 0) !== (t < 0)) {
-                const point = p.map((v,k) => v+(q[k]-v)*s/(s-t));
-                ground.push(point);
-                crossings.push(point);
-            }
-        }
-        if (ground.length) {
-            ctx.beginPath();
-            ground.forEach(p => ctx.lineTo(...p));
-            ctx.closePath();
-            ctx.fillStyle = "rgba(4,15,35,.30)";
-            ctx.fill();
-        }
-        if (crossings.length !== 2) return;
-        const [start,end] = crossings;
+        const r = 21, scale = ctx.canvas.width / 48;
+        ctx.setTransform(scale, 0, 0, scale, 24*scale, 24*scale);
+        ctx.clearRect(-24, -24, 48, 48);
         ctx.beginPath();
-        ctx.moveTo(...start);
-        ctx.lineTo(...end);
-        ctx.strokeStyle = "#061427de";
-        ctx.lineWidth = 4;
+        ctx.arc(0, 0, r, 0, 2*Math.PI);
+        ctx.fillStyle = "#89583e";
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#09192c";
         ctx.stroke();
-        ctx.strokeStyle = "#b0fff3";
-        ctx.lineWidth = 2;
+
+        ctx.save();
+        ctx.rotate(atan2(right[2], up[2]));
+        const depth = forward[2];
+        ctx.beginPath();
+        ctx.arc(0, 0, r, Math.PI, 2*Math.PI);
+        if (Math.abs(depth) > 1e-6) {
+            ctx.ellipse(0, 0, r, r*Math.abs(depth), 0, 0, Math.PI, depth < 0);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#52b9dc";
+        ctx.fill();
+        // At the zenith and nadir there is no unique up direction on screen.
+        ctx.globalAlpha = Math.min(1, 4*hypot(right[2], up[2]));
+        ctx.beginPath();
+        ctx.moveTo(0, -19);
+        ctx.lineTo(-4, -13);
+        ctx.lineTo(4, -13);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.restore();
+
+        // The sight stays level with the screen as the hemisphere rolls.
+        ctx.beginPath();
+        ctx.moveTo(-13, 0);
+        ctx.lineTo(-6, 0);
+        ctx.moveTo(6, 0);
+        ctx.lineTo(13, 0);
+        ctx.lineCap = "round";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#09192c";
         ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, 2*Math.PI);
+        ctx.strokeStyle = "#09192c";
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.fill();
     }
 
     class SkyTracker {
@@ -226,7 +243,6 @@
             ++this.serial;
             this.active = false;
             this.location = this.angles = this.matrix = this.offset = null;
-            this.lastLabel = null;
             this.calibrating = false;
             this.canvas.hidden = true;
             clearTimeout(this.timeout);
@@ -304,31 +320,21 @@
             if (first) {
                 clearTimeout(this.timeout);
                 this.canvas.hidden = false;
+                this.notify("on", "");
             }
         }
-        draw(width,height,tanHalf,pixelRatio) {
+        draw() {
             if (!this.angles) return null;
             const rotation = window.screen.orientation?.angle ?? window.orientation ?? 0;
             const frame = deviceFrame(...this.angles, rotation*rad);
             const {latitude,longitude} = this.location;
             this.matrix = skyMatrix(frame, toGalactic(latitude, longitude, Date.now()));
-            if (this.canvas.width !== width || this.canvas.height !== height) {
-                this.canvas.width = width;
-                this.canvas.height = height;
-            }
-            horizon(this.ctx, frame, width, height, tanHalf, pixelRatio);
-            const [e,n,u] = frame[2];
-            const alt = Math.round(atan2(u,hypot(e,n))/rad);
-            const text = "画面中央の高度角 " + (alt>0 ? "+" : "") + alt + "°";
-            if (text !== this.lastLabel) {
-                this.notify("on", text);
-                this.lastLabel = text;
-            }
+            drawTilt(this.ctx, frame);
             return this.matrix;
         }
     }
     globalThis.SkyTracker = SkyTracker;
     if (typeof module !== "undefined") {
-        module.exports = {deviceFrame, toGalactic, skyMatrix, declination, horizon};
+        module.exports = {deviceFrame, toGalactic, skyMatrix, declination, drawTilt};
     }
 })();
