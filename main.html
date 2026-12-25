@@ -519,8 +519,6 @@
             let distance = DEFAULT_DISTANCE;
             let autoRotate = false;
             let inside = false;
-            let skyMode = "cmb";
-            let globeMode = mode.value;
             let skyFov = 75;
             let tapStart = null;
             const hint = document.querySelector(".hint");
@@ -538,7 +536,7 @@
                 trackButton.classList.toggle("active", tracking);
                 trackButton.setAttribute("aria-pressed", String(state === "on"));
                 spinButton.disabled = tracking;
-                hint.textContent = tracking ? "背面を空へ · ピンチで拡大 · タップで表示切替" : skyHint;
+                hint.textContent = tracking ? "ピンチで拡大 · タップで表示切替" : skyHint;
                 if (!tracking) document.body.classList.remove("sky-clear");
             });
             function stopTracking() {
@@ -562,9 +560,12 @@
 
             function switchView(nextInside) {
                 if (inside === nextInside) return;
-                if (inside) skyMode = mode.value;
-                else globeMode = mode.value;
-                if (!nextInside) stopTracking();
+                if (nextInside) {
+                    // Keep the selected map and longitude, looking along the Galactic plane.
+                    latitude = 0;
+                } else {
+                    stopTracking();
+                }
                 inside = nextInside;
                 trackButton.hidden = !inside;
                 tapStart = null;
@@ -573,11 +574,6 @@
                 $("view-globe").setAttribute("aria-pressed", String(!inside));
                 $("view-sky").setAttribute("aria-pressed", String(inside));
                 hint.textContent = inside ? skyHint : globeHint;
-                const nextMode = inside ? skyMode : globeMode;
-                if (mode.value !== nextMode) {
-                    mode.value = nextMode;
-                    loadSelectedMap();
-                }
             }
             $("view-globe").addEventListener("click", () => switchView(false));
             $("view-sky").addEventListener("click", () => switchView(true));
